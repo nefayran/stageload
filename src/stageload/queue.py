@@ -1427,8 +1427,9 @@ def budget_reservation(
 # 21.11: an H3 clip (28 GB, --gpu) took the GPU's turn at 16:56 and then waited for one GB of the
 # budget while a compilation build ran to 18:35. The GPU stood idle, and once the clip reserved its
 # peak the light lane waited with it: two Shorts' layouts and music, two voices, a post's narration.
-# While such a head could not start even if they did not run, a run expected to end within
-# BACKFILL_S passes its GPU turn and its kept memory, one run at a time: the head waits for one.
+# While such a head could not start even if they did not run, one run at a time may pass its GPU
+# turn and kept memory if it ends within max(BACKFILL_S, the earliest remaining running time).
+# Runs with no known end or already overdue count as ending now; the head waits for one.
 BACKFILL_S = 10 * 60.0
 LONG_RUN_AHEAD_S = 2 * 60 * 60.0
 
@@ -1449,15 +1450,26 @@ def expected_run_s(home: Path, data: dict[str, Any]) -> float | None:
 def may_backfill(
     home: Path, ticket: Path, data: dict[str, Any], head: dict[str, Any],
     tickets: list[tuple[Path, dict[str, Any]]], peaks: dict[str, int], config: GuardConfig, ram: int,
+    now: float | None = None,
 ) -> bool:
     """The run of ``ticket`` may go before ``head``, a job that has its turn and waits for the
-    budget: it is expected to end within BACKFILL_S, no other run that went so runs, and the head
-    would not fit even if no such run ran."""
-    expect = expected_run_s(home, data)
-    if expect is None or expect > BACKFILL_S:
-        return False
+    budget: it is expected to end within the backfill limit, no other run that went so runs, and
+    the head would not fit even if no such run ran."""
+    now = time.time() if now is None else now
     running = [d for p, d in tickets if p != ticket and d.get("state") in _RUNS]
+    expect = expected_run_s(home, data)
+    if expect is None:
+        return False
     if any(d.get("backfill") for d in running):
+        return False
+    remaining = []
+    for d in running:
+        run_s = expected_run_s(home, d)
+        started = _utc_seconds(d.get("started"))
+        remaining.append(max(0.0, started + run_s - now) if run_s is not None and started is not None
+                         else 0.0)
+    limit = max(BACKFILL_S, min(remaining)) if remaining else BACKFILL_S
+    if expect > limit:
         return False
     used = sum(counted_peak(d, peaks) for d in running)
     return used + ticket_peak(head, peaks) + config.reserve > ram
