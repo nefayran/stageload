@@ -62,3 +62,16 @@ def test_zero_tiny_job_limit_disables_tiny_rule(tmp_path, gate, monkeypatch):
     wait = next(line for line in logs if "waiting for memory" in line)
     assert "swap 25.0 GB > 24.0 GB" in wait
     assert "small-job gate swap 24.0 GB" in wait
+
+
+def test_tiny_job_on_remote_lane_runs_with_gate_closed(tmp_path, gate):
+    # card 12789: godot-win jobs peak at 0.2 GB on the win lane; swap, compressor and a low level
+    # of this Mac must not hold them, only the lane's order does
+    logs = []
+    io = GuardIO(level=lambda: 20, swap_used=lambda: 30 * GB, processes=[],
+                 log=logs.append, compressor=lambda: 30 * GB)
+    code = run_queued(TRUE, GuardConfig(poll=0.05, start_timeout=0.4, wait_free=0),
+                      io=io, home=tmp_path, trace=None, who="wanderer-suite", lane="win",
+                      mem_peak=int(0.2 * GB))
+    assert code == 0
+    assert not any("waiting for memory" in line for line in logs)
