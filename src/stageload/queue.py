@@ -1530,10 +1530,31 @@ def budget_reason(
     return _budget(home, ticket, own, config, ram)[0]
 
 
+# 30.11: a 1.5 GB, 4-minute release step could not start for 4 h: the budget kept 28 GB for a Thorn
+# clip that waited since 01:18Z, and the one backfill place was taken by a longer run. A short
+# step of a product release goes into the kept memory when the machine's real free memory has
+# room for it and the reserve.
+RELEASE_STEP_S = 10 * 60.0
+
+
+def release_owners() -> set[str]:
+    """$STAGELOAD_RELEASE_OWNERS (comma-separated; default inventory,turns,japan,showcase)."""
+    raw = os.environ.get("STAGELOAD_RELEASE_OWNERS", "inventory,turns,japan,showcase")
+    return {x.strip() for x in raw.split(",") if x.strip()}
+
+
+def is_release_step(home: Path, data: dict[str, Any]) -> bool:
+    expect = expected_run_s(home, data)
+    owner = data.get("owner") or owner_of(data.get("who", ""))
+    return owner in release_owners() and expect is not None and expect <= RELEASE_STEP_S
+
+
 def _budget(
-    home: Path, ticket: Path, own: int, config: GuardConfig, ram: int
+    home: Path, ticket: Path, own: int, config: GuardConfig, ram: int, free: int | None = None
 ) -> tuple[str, dict[str, Any] | None]:
-    """budget_reason, and the job whose kept memory the run passes (may_backfill), if it does."""
+    """budget_reason, and the job whose kept memory the run passes (may_backfill), if it does.
+    ``free`` is the memory the machine reads as available now: with it, a short step of a release
+    passes the memory kept for a waiting job when ``free`` holds it and the reserve."""
     peaks = history_peaks(home)
     tickets = _local_tickets(home)
     running = [(data, counted_peak(data, peaks)) for path, data in tickets
@@ -1546,6 +1567,9 @@ def _budget(
     if held and mine is not None and may_backfill(home, ticket, mine, held[1], tickets, peaks,
                                                   config, ram):
         passed, held = held[1], None
+    if (held and free is not None and mine is not None and free >= own + config.reserve
+            and is_release_step(home, mine)):
+        held = None
     kept = held[2] if held else 0
     used = sum(peak for _, peak in running)
     if (not running and not held) or used + kept + own + config.reserve <= ram:
@@ -1817,7 +1841,7 @@ def _wait_memory(
                 # 30.11: a run of the express place takes it back only when the budget has room,
                 # not for the milliseconds of a check that fails: two runs doing that held the
                 # place half of the time and a release step placed first could not take it
-                over_now = _budget(home, ticket, own, config, ram)[0]
+                over_now = _budget(home, ticket, own, config, ram, io.level() * ram // 100)[0]
                 if over_now:
                     reasons.append(over_now)
             if released and not reasons:
@@ -1842,7 +1866,7 @@ def _wait_memory(
             if not reasons:
                 fcntl.flock(budget_lock.fileno(), fcntl.LOCK_EX)
                 try:
-                    over, passed = _budget(home, ticket, own, config, ram)
+                    over, passed = _budget(home, ticket, own, config, ram, io.level() * ram // 100)
                     if over:
                         reasons.append(over)
                     # under the budget's lock: a head and the run that went before it check
