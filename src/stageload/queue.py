@@ -798,7 +798,10 @@ def lane_ahead(
         return (ahead, f"{len(ahead)} ahead: {names}") if ahead else ([], "")
     # an entry that gave its slot up while it waits for memory holds nothing; once it has yielded
     # for BLOCKED_YIELD_S it goes before the others again, so a large job is not starved
-    ahead = [d for p, d in live if d.get("released") and p != ticket
+    # 30.11: a run in the express place has no place in the line, so it does not go before the
+    # others however long it waits for memory (two such runs kept a release step placed first
+    # waiting 4 h)
+    ahead = [d for p, d in live if d.get("released") and p != ticket and not d.get("express")
              and not _yields_turn(d, now)] + ahead
     # a run in the express place holds none of the lane's slots
     holders = [d for p, d in live if _holds_lane(d) and p != ticket and not d.get("released")
@@ -1810,6 +1813,13 @@ def _wait_memory(
             # --wait-free at the gate's level says it once
             reasons += [r for r in _no_room_reasons(room_config, io, regexes, quiet, idle)
                         if r not in reasons and not (small and r.startswith("memory available"))]
+            if released and not reasons and entry.get("express"):
+                # 30.11: a run of the express place takes it back only when the budget has room,
+                # not for the milliseconds of a check that fails: two runs doing that held the
+                # place half of the time and a release step placed first could not take it
+                over_now = _budget(home, ticket, own, config, ram)[0]
+                if over_now:
+                    reasons.append(over_now)
             if released and not reasons:
                 # the way is clear: take a slot back, after whoever ran in it meanwhile. The
                 # blocked marks stay until the real start: a job that waited long keeps its claim
