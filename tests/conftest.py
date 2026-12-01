@@ -3,7 +3,36 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).parent))
+import office_check  # noqa: E402
+
 FAKE_PORT = Path(__file__).parent / "fake_port"
+
+
+def pytest_configure(config):
+    """Card 10762 (audit H5): `scripts/check` sets OFFICE_TEST_GUARD=1; then no test can start a live tool (a model, the
+    phone, ssh, a deploy) and stdin is closed. Without it the tests run as before."""
+    if office_check.active():
+        office_check.install()
+
+
+@pytest.fixture(autouse=True)
+def _time_limit():
+    """Under the guard a test that runs longer than the limit fails, instead of hanging the whole run."""
+    if not office_check.active():
+        yield
+        return
+    import signal
+
+    def cut(signum, frame):
+        raise TimeoutError(f"office check: a test ran longer than {office_check.LIMIT_S} s")
+
+    signal.signal(signal.SIGALRM, cut)
+    signal.alarm(office_check.LIMIT_S)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
 
 
 @pytest.fixture(autouse=True)

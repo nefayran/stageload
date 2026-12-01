@@ -1,0 +1,5 @@
+#!/bin/sh
+# One check command (audit H5, card 10762): every test of this repo with OFFICE_TEST_GUARD=1 (no live tool can start,
+# stdin closed) and 120 s per test. Extra arguments go to pytest.
+cd "$(dirname "$0")/.." || exit 1
+OFFICE_TEST_GUARD=1 exec "${PYTHON:-$HOME/local-llm/qwenimage-venv/bin/python}" -m pytest -q "$@"
