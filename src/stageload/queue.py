@@ -375,6 +375,9 @@ def fair_order(tickets: list[tuple[Path, dict[str, Any]]], last: dict[str, int])
             part += _turns(group, clock, shares, used)
         if level == 2 and shares:
             part = _with_floors(part, dict(waiting), shares, medians)
+        if level == 2 and not any(d.get("state") in _RUNS and d.get("gpu") for _, d in tickets):
+            gpu = {p for p, d in mine if d.get("gpu")}
+            part = [p for p in part if p in gpu] + [p for p in part if p not in gpu]
         order += part
     return order
 
