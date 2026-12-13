@@ -1,4 +1,4 @@
-# stageload queue part: Lane slots, the express place, the lane gate, waiting for a turn and for the GPU.
+# stageload queue part: Lane slots, the express and GPU places, the lane gate, waiting for a turn and for the GPU.
 # Loaded into queue.py's own namespace in order (see queue.py), so every name here is a name of stageload.queue and
 # tests may patch it there. Do not import this file.
 
@@ -18,7 +18,7 @@ def lane_slots(lane: str) -> int:
     while 20 H3 clips waited for the GPU; with two slots, two builds booked 2 x 3 GB and an H3 clip's 28 GB no longer fit
     the budget beside them, so the GPU stood again; one build leaves room for H3) and 1 elsewhere.
     A second ram run still has to fit the budget and pass the start gate, and two --gpu runs never
-    run together."""
+    run together. A local --gpu run may use the GPU place beside full slots held by non-GPU runs."""
     try:
         return max(1, int(os.environ[f"STAGELOAD_{lane.upper().replace('-', '_')}_SLOTS"]))
     except (KeyError, ValueError):
@@ -36,6 +36,7 @@ def _slot_locks(lane_dir: Path) -> list[IO[str]]:
 # two long runs held both ram slots for hours while a 15-second job its line asked to run first
 # waited behind them with the GPU free. The gate, the budget and the GPU still hold it.
 EXPRESS_LOCK = "express.lock"
+GPU_PLACE_LOCK = "gpu-place.lock"
 
 
 def _tiny(lane_dir: Path, data: dict[str, Any], live: list[tuple[Path, dict[str, Any]]]) -> bool:
@@ -47,6 +48,28 @@ def _with_express(lane_dir: Path, locks: list[IO[str]]) -> None:
     """The express place joins the run's own locks, after its slots, so a free slot goes first."""
     if not any(Path(lock.name).name == EXPRESS_LOCK for lock in locks):
         locks.append((lane_dir / EXPRESS_LOCK).open("a"))
+
+
+def gpu_place(
+    lane_dir: Path, data: dict[str, Any], live: list[tuple[Path, dict[str, Any]]]
+) -> bool:
+    """A local GPU run may take the separate place while every lane slot is held by non-GPU runs."""
+    if not data.get("gpu") or lane_dir.name in remote_lanes():
+        return False
+    if any(d.get("gpu") and (d.get("state") == "running" or d.get("gpu_turn")) for _, d in live):
+        return False
+    holders = [
+        d for _, d in live
+        if _holds_lane(d) and not d.get("gpu") and not d.get("released")
+        and not d.get("express") and not d.get("gpu_place")
+    ]
+    return len(holders) >= lane_slots(lane_dir.name)
+
+
+def _with_gpu_place(lane_dir: Path, locks: list[IO[str]]) -> None:
+    """The GPU place is separate from the lane slots and remains locked for the whole run."""
+    if not any(Path(lock.name).name == GPU_PLACE_LOCK for lock in locks):
+        locks.append((lane_dir / GPU_PLACE_LOCK).open("a"))
 
 
 # 25.11: a --gpu head waiting for the memory gate (51 % < 75 % under a 96-minute run) kept one of the
@@ -75,7 +98,8 @@ LONG_HOLD_S = 60 * 60.0
 
 def slots_held_long(lane_dir: Path, live: list[tuple[Path, dict[str, Any]]]) -> bool:
     """Every slot of the lane is held, one of them by a run that started more than LONG_HOLD_S ago."""
-    holders = [d for _, d in live if _holds_lane(d) and not d.get("released") and not d.get("express")]
+    holders = [d for _, d in live if _holds_lane(d) and not d.get("released")
+               and not d.get("express") and not d.get("gpu_place")]
     if len(holders) < lane_slots(lane_dir.name):
         return False
     now = time.time()
@@ -188,6 +212,7 @@ def _wait_turn(
             if len(choices) == 1 and reason and len(ahead) > lane_slots(lane_dir.name) + 8:
                 far_lane = lane_dir
             mine = dict(live).get(ticket)
+            on_gpu_place = mine is not None and gpu_place(lane_dir, mine, live)
             if not reason and startable is not None:
                 reason = startable(lane_dir, ticket)
                 if reason and mine is not None:
@@ -201,14 +226,20 @@ def _wait_turn(
                     _clear_blocked(ticket, mine)  # the mark is for a turn we could not take
                 tiny = mine is not None and _tiny(lane_dir, mine, live)
                 lent = mine is not None and lent_place(lane_dir, mine, live)
-                if tiny or lent:
+                if on_gpu_place:
+                    _with_gpu_place(lane_dir, locks)
+                elif tiny or lent:
                     _with_express(lane_dir, locks)
                 lock = _take_slot(locks)
                 if lock is not None:
                     if held_for(ticket, dict(live).get(ticket, {}), hold):
                         (lane_dir / "hold.json").unlink(missing_ok=True)  # used up
+                    if Path(lock.name).name == GPU_PLACE_LOCK and mine is not None:
+                        mine["gpu_place"] = True
+                        _write_json(ticket, mine)
                     return index, lock
-                reason = ("the express place is taken" if tiny
+                reason = ("the GPU place is taken" if on_gpu_place
+                          else "the express place is taken" if tiny
                           else "the place lent while a GPU job waits for memory is taken" if lent
                           else "the lane is still held by a command whose run is gone")
             reasons.append(reason if len(choices) == 1 else f"{lane_dir.name}: {reason}")

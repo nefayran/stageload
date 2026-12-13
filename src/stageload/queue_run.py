@@ -405,6 +405,10 @@ def run_queued(
                     entry["express"] = True     # it holds none of the lane's slots
                     _write_json(ticket, entry)
                     io.log(f"queue: took the express place of {lane_dir.name}")
+                elif Path(lock.name).name == GPU_PLACE_LOCK:
+                    entry["gpu_place"] = True   # it holds the GPU place, not a lane slot
+                    _write_json(ticket, entry)
+                    io.log(f"queue: took the GPU place of {lane_dir.name}")
             else:
                 lane_dir, entry = choices[0][0], entries[0]
             if lane_dir.name == DEFAULT_LANE:

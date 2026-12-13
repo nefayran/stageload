@@ -351,6 +351,8 @@ def lane_ahead(
     ``slots`` runs of the lane may hold it at once: an entry at the head of the waiting order
     goes while fewer than that hold the lane.
 
+    A local GPU entry may instead take the GPU place beside full slots held by non-GPU entries.
+
     When a run ends, its owner keeps the lane's next turn for a short while (``hold``): the next
     step of a pipeline, or the command fixed after a failure, goes before the entries of other
     owners instead of losing the lane to a long-running job. An entry with a deadline still goes
@@ -360,6 +362,10 @@ def lane_ahead(
     order = fair_order(live, last)
     now = time.time()
     mine = by_path.get(ticket, {})
+    holders = [d for p, d in live if _holds_lane(d) and p != ticket and not d.get("released")
+               and not d.get("express") and not d.get("gpu_place") and not _yields_turn(d, now)]
+    if gpu_place(ticket.parent, mine, live) and len(holders) < slots + 1:
+        return [], ""
     # a GPU entry at the head of the lane says in its ticket that the GPU is taken: while it does,
     # no waiting GPU entry can start, and an entry without --gpu passes them all
     gpu_taken = any(d.get("blocked_gpu") and _yields_turn(d, now) for _, d in live)
@@ -386,10 +392,9 @@ def lane_ahead(
     # others however long it waits for memory (two such runs kept a release step placed first
     # waiting 4 h)
     ahead = [d for p, d in live if d.get("released") and p != ticket and not d.get("express")
+             and not d.get("gpu_place")
              and not _yields_turn(d, now)] + ahead
     # a run in the express place holds none of the lane's slots
-    holders = [d for p, d in live if _holds_lane(d) and p != ticket and not d.get("released")
-               and not d.get("express") and not _yields_turn(d, now)]
     if hold is not None:
         mine = by_path.get(ticket, {})
         if held_for(ticket, mine, hold):
