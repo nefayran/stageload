@@ -176,3 +176,19 @@ def test_k17_floor_is_an_env_knob(tmp_path, gate, monkeypatch):
     _running(tmp_path, "light")
     logs = []
     assert _run(tmp_path, logs, swap=int(8.5 * GB), compressor=int(1.2 * GB), level=85) == 4
+
+
+def test_a_local_ci_check_starts_under_40_gib(tmp_path, gate, monkeypatch):
+    # 23.12 (card 17778): the merge-chain's local-ci tickets (light lane, 3 GB, no media) waited 2382 s on the
+    # 40 GiB floor at 38.9 GiB free, and the chain ran out of its clock; they need only the 8 GiB emergency floor
+    monkeypatch.setenv("STAGELOAD_GATE_HEAVY_DISK_GB", "40")
+    monkeypatch.setattr(queue, "disk_free", lambda home: int(38.9 * GB))
+    io = GuardIO(level=lambda: 60, swap_used=lambda: 0, processes=lambda: [], log=[].append,
+                 compressor=lambda: 0)
+    cmd = [sys.executable, "-c", "pass", "/tmp/local-ci-stack-run.sh"]
+    assert run_queued(cmd, GuardConfig(poll=0.05, start_timeout=0.4, wait_free=0), io=io, home=tmp_path,
+                      trace=None, who="local-ci-stack", lane="light", mem_peak=3 * GB) == 0
+    assert not (tmp_path / "disk-hold.json").exists()
+    # the same size from another light job (it may write media) still waits
+    assert run_queued(TRUE, GuardConfig(poll=0.05, start_timeout=0.4, wait_free=0), io=io, home=tmp_path,
+                      trace=None, who="c07-prep", lane="light", mem_peak=3 * GB) == 4

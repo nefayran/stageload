@@ -467,6 +467,16 @@ def _ram() -> int:
 UNSEEN_BY_HISTORY = re.compile(r"godot|film_look|movie\.sh|flow_check", re.IGNORECASE)
 
 
+# 23.12: the merge-chain's checks (allkeep-agents tools/local-ci.sh runs /tmp/local-ci-<pr>-run.sh) write no media
+# and no render; they wait for the 8 GiB emergency floor only, not for the 40 GiB floor of a heavy start
+WRITES_NO_MEDIA = re.compile(r"/tmp/local-ci-[\w.-]+-run\.sh")
+
+
+def writes_no_media(entry: dict[str, Any]) -> bool:
+    return (str(entry.get("lane") or DEFAULT_LANE) == "light" and not entry.get("gpu")
+            and bool(WRITES_NO_MEDIA.search(str(entry.get("cmd") or ""))))
+
+
 def small_job_limit() -> int:
     """$STAGELOAD_SMALL_JOB_GB (default 1): the largest predicted peak of a small job."""
     try:

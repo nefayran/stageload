@@ -55,7 +55,7 @@ def _gate_for(
     if why:
         reasons = [r for r in reasons if r not in stale]
         note = f"{stale[0]}, but {why}: the swap is stale"
-    disk = disk_reason(home, heavy=not is_small_job(entry))
+    disk = disk_reason(home, heavy=not (is_small_job(entry) or writes_no_media(entry)))
     if disk:
         reasons = reasons + [disk]
     return reasons, note
