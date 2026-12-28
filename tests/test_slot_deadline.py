@@ -2,6 +2,7 @@
 
 import json
 import sys
+from functools import partial
 
 import pytest
 
@@ -124,6 +125,8 @@ class _Readings:
 
 def test_run_queued_uses_a_slot_as_deadline_only_when_no_deadline_is_given(
         tmp_path, monkeypatch, machine):
+    monkeypatch.delenv("STAGELOAD_SLOTS", raising=False)
+    monkeypatch.setattr(slots, "slot_for", partial(slots.slot_for, now=NOW))
     slot = "2026-11-25T00:00:00Z"
     (tmp_path / "slots.json").write_text(
         json.dumps({"anomaly": [{"item": "SH113", "at": slot}]}), encoding="utf-8")
@@ -137,9 +140,10 @@ def test_run_queued_uses_a_slot_as_deadline_only_when_no_deadline_is_given(
     assert captured[-1]["deadline_by"] == "slot"
     assert captured[-1]["slot"] == slot
 
+    explicit = "2026-11-24T12:00:00Z"
     assert run_queued(*args, io=_Readings().io(), home=tmp_path, who="sh113-c4",
-                      deadline="2026-11-25T00:00:00Z", trace=None) == 0
-    assert captured[-1]["deadline"] == "2026-11-25T00:00:00Z"
+                      deadline=explicit, trace=None) == 0
+    assert captured[-1]["deadline"] == explicit
     assert "deadline_by" not in captured[-1]
 
     assert run_queued(*args, io=_Readings().io(), home=tmp_path, who="asr-kotoba",
