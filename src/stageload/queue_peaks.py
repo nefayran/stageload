@@ -500,6 +500,23 @@ def _ram() -> int:
 UNSEEN_BY_HISTORY = re.compile(r"godot|film_look|movie\.sh|flow_check", re.IGNORECASE)
 
 
+# Local CI checks write no media. Only their disk floor changes (card 17778).
+LOCAL_CI_SCRIPT = re.compile(r"/tmp/local-ci-[\w.-]+-run\.sh")
+
+
+def is_local_ci_check(entry: dict[str, Any]) -> bool:
+    """Match the script being run, not a path mentioned in a log message or a file argument."""
+    if entry.get("lane") != "light" or entry.get("gpu"):
+        return False
+    argv = entry.get("argv") or []
+    if not argv:
+        return False
+    script = argv[0]
+    if Path(script).name in {"bash", "sh", "zsh"} and len(argv) > 1:
+        script = argv[1]
+    return LOCAL_CI_SCRIPT.fullmatch(script) is not None
+
+
 def small_job_limit() -> int:
     """$STAGELOAD_SMALL_JOB_GB (default 1): the largest predicted peak of a small job."""
     try:

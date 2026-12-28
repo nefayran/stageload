@@ -78,6 +78,7 @@ if TYPE_CHECKING:
         budget_reason,
         gpu_backfill_head,
         history_peaks,
+        is_local_ci_check,
         is_small_job,
         is_tiny_job,
         lane_default_peak,
@@ -127,7 +128,8 @@ def _gate_for(
     """The gate's reasons to wait, and a note when swap over it was let pass on an idle Mac."""
     swap, level = io.swap_used(), io.level()
     compressor = read_optional(io.compressor)
-    if is_small_job(entry):
+    small = is_small_job(entry)
+    if small:
         reasons = small_gate(config, swap, level, tiny=is_tiny_job(entry))
     else:
         reasons = start_gate(config, swap, compressor, level)
@@ -143,7 +145,7 @@ def _gate_for(
     if why:
         reasons = [r for r in reasons if r not in stale]
         note = f"{stale[0]}, but {why}: the swap is stale"
-    disk = disk_reason(home, heavy=not is_small_job(entry))
+    disk = disk_reason(home, heavy=not (small or is_local_ci_check(entry)))
     if disk:
         reasons = reasons + [disk]
     return reasons, note
