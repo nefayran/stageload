@@ -2,6 +2,94 @@
 # Loaded into queue.py's own namespace in order (see queue.py), so every name here is a name of stageload.queue and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import subprocess
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any
+
+from . import slots
+from .guard import (
+    EXIT_CANNOT_START,
+    EXIT_NO_ROOM,
+    GPU_KILL_LEVEL,
+    GuardConfig,
+    GuardIO,
+    _gb,
+    _nap,
+    _no_room_reasons,
+    _signal_name,
+    _Signals,
+    _stop_group,
+    _watch,
+    gate_text,
+    outside_footprint,
+    read_optional,
+    start_gate,
+    system_io,
+    top_resident,
+)
+from .meter import MemoryMeter, Readers
+
+if TYPE_CHECKING:
+    from .queue import (
+        _BLOCKED_KEYS,
+        _RUNS,
+        BLOCKED_REFRESH_S,
+        DEFAULT_LANE,
+        GB,
+        _live_tickets,
+        _note_start,
+        _utc,
+        _write_json,
+        default_home,
+        owner_of,
+    )
+    from .queue_lanes import (
+        EXPRESS_LOCK,
+        GPU_PLACE_LOCK,
+        _gpu_reason,
+        _gpu_starts,
+        _gpu_tickets,
+        _note_gpu_start,
+        _slot_locks,
+        _take_slot,
+        _wait_gpu,
+        _wait_turn,
+        _with_express,
+        gpu_ahead,
+        lent_place,
+    )
+    from .queue_orders import _park, _write_queued
+    from .queue_peaks import (
+        BACKFILL_S,
+        _budget,
+        _gpu_lent,
+        _local_runs,
+        _ram,
+        _timestamp,
+        budget_reason,
+        gpu_backfill_head,
+        history_peaks,
+        is_small_job,
+        is_tiny_job,
+        lane_default_peak,
+        predict_peak,
+        remote_lanes,
+        running_jobs,
+        small_gate,
+        small_job_limit,
+        tiny_job_limit,
+    )
+    from .queue_shares import _hold_lane, _hold_seconds, _quick_failure, _without_wrappers, load_busy, tree_footprint
+
 
 def idle_with_stale_swap(
     config: GuardConfig, compressor: int | None, level: int, others: list[dict[str, Any]]

@@ -1,4 +1,4 @@
-"""Card 10756: queue.py loads the queue_*.py files beside it into its own namespace; the list and the files must agree."""
+"""Card 10756: queue.py loads all queue_*.py files into its own namespace."""
 from pathlib import Path
 
 from stageload import queue

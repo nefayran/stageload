@@ -106,7 +106,7 @@ def test_a_runs_own_swap_limit_still_holds_when_a_job_runs(tmp_path, gate):
 
 
 def test_a_full_disk_holds_a_new_start(tmp_path, gate, monkeypatch):
-    # 26.10: no new job starts on this Mac while its data volume has under STAGELOAD_GATE_DISK_GB free
+    monkeypatch.delenv("STAGELOAD_GATE_DISK_GB")  # Exercise the production default of 8 GiB.
     monkeypatch.setattr(queue, "disk_free", lambda home: int(7.4 * GB))
     logs = []
     assert _run(tmp_path, logs, swap=0) == 4

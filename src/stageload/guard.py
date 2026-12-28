@@ -9,21 +9,13 @@ keeps running.
 
 from __future__ import annotations
 
-import math
 import os
-import re
-import signal
-import subprocess
 import sys
-import threading
 import time
-from collections import deque
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from types import FrameType
-from typing import Any
 
 EXIT_KILLED = 3
 EXIT_NO_ROOM = 4

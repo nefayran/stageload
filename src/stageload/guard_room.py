@@ -2,6 +2,21 @@
 # Loaded into guard.py's namespace in order (see guard.py), so every name here is a name of stageload.guard and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import math
+import os
+import re
+import signal
+import threading
+from collections.abc import Callable, Iterable, Sequence
+from types import FrameType
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .guard import GB, GuardConfig, GuardIO, Process
+
+
 def read_optional(reader: Callable[[], int] | None) -> int | None:
     """A reading that may be missing: None when there is no reader or it fails."""
     if reader is None:

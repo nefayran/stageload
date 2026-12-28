@@ -2,6 +2,20 @@
 # Loaded into guard.py's namespace in order (see guard.py), so every name here is a name of stageload.guard and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .guard import GuardIO, Process, Resident
+    from .guard_room import _gb
+
+
 def list_processes() -> list[Process]:
     out = subprocess.run(
         ["ps", "-axo", "pid=,ppid=,command="], capture_output=True, text=True, check=True,

@@ -2,6 +2,38 @@
 # Loaded into queue.py's own namespace in order (see queue.py), so every name here is a name of stageload.queue and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import IO, TYPE_CHECKING, Any
+
+from . import order as order_rules
+from .guard import GuardConfig, GuardIO, _nap, _Signals
+
+if TYPE_CHECKING:
+    from .queue import (
+        _RUNS,
+        DEFAULT_LANE,
+        FAR_POLL_S,
+        _clear_blocked,
+        _holds_lane,
+        _last_starts,
+        _live_tickets,
+        _mark_blocked,
+        _mark_gate_held,
+        _write_json,
+        fair_order,
+    )
+    from .queue_peaks import _timestamp, expected_run_s, gpu_backfill_head, remote_lanes
+    from .queue_shares import _active_hold, _home_of, held_for, lane_ahead
+
 
 LANE_SLOT_DEFAULTS = {
     DEFAULT_LANE: 2, "light": 2, "codex": 3, "win": 1, "win-cpu": 2, "giz": 2, "mac-cpu": 1,
@@ -14,9 +46,9 @@ def lane_slots(lane: str) -> int:
     codex (its jobs call a hosted image service and use no local memory), 1 in win (an 8 GB
     RTX 4060; 30.10: two GPU jobs side by side made Real-CUGAN fail its frames and ended a
     4K master; CPU work goes to win-cpu), 2 in win-cpu (a 20-thread machine whose jobs are often network or disk bound),
-    1 in mac-cpu (long CPU-only work on the Mac such as video encodes; 21.11: two 2-hour Short builds held both ram slots
-    while 20 H3 clips waited for the GPU; with two slots, two builds booked 2 x 3 GB and an H3 clip's 28 GB no longer fit
-    the budget beside them, so the GPU stood again; one build leaves room for H3) and 1 elsewhere.
+    1 in mac-cpu (long CPU-only work on the Mac such as video encodes; 21.11: two 2-hour Short builds held both ram
+    slots while 20 H3 clips waited for the GPU; with two slots, two builds booked 2 x 3 GB and an H3 clip's 28 GB
+    no longer fit the budget beside them, so the GPU stood again; one build leaves room for H3) and 1 elsewhere.
     A second ram run still has to fit the budget and pass the start gate, and two --gpu runs never
     run together. A local --gpu run may use the GPU place beside full slots held by non-GPU runs."""
     try:
