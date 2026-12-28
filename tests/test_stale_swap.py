@@ -176,3 +176,53 @@ def test_k17_floor_is_an_env_knob(tmp_path, gate, monkeypatch):
     _running(tmp_path, "light")
     logs = []
     assert _run(tmp_path, logs, swap=int(8.5 * GB), compressor=int(1.2 * GB), level=85) == 4
+
+
+@pytest.mark.parametrize(
+    ("argv", "lane", "gpu", "free_gib", "floor"),
+    [
+        (["bash", "/tmp/local-ci-123-run.sh"], "light", False, 38.9, None),
+        (["/tmp/local-ci-stack-run.sh"], "light", False, 8, None),
+        (["/bin/sh", "/tmp/local-ci-stack-run.sh"], "light", False, 7.9, 8),
+        (["bash", "/tmp/local-ci-stack-run.sh"], "light", True, 38.9, 40),
+        (["bash", "/tmp/local-ci-stack-run.sh"], "ram", False, 38.9, 40),
+        (["bash", "/tmp/local-ci-stack-run.sh.bak"], "light", False, 38.9, 40),
+        (["cat", "/tmp/local-ci-stack-run.sh"], "light", False, 38.9, 40),
+        (["bash", "-c", "echo /tmp/local-ci-stack-run.sh"], "light", False, 38.9, 40),
+        (TRUE, "light", False, 38.9, 40),
+    ],
+)
+def test_local_ci_disk_floor(tmp_path, gate, monkeypatch, argv, lane, gpu, free_gib, floor):
+    monkeypatch.delenv("STAGELOAD_GATE_DISK_GB")
+    monkeypatch.delenv("STAGELOAD_GATE_HEAVY_DISK_GB")
+    monkeypatch.setattr(queue, "disk_free", lambda home: int(free_gib * GB))
+    io = GuardIO(level=lambda: 60, swap_used=lambda: 0, processes=lambda: [], log=[].append)
+    entry = {"argv": argv, "cmd": " ".join(argv), "mem_peak": 3 * GB, "lane": lane, "gpu": gpu}
+    reasons, _ = queue._gate_for(entry, GuardConfig(), io, tmp_path, tmp_path / "ticket")
+    if floor is None:
+        assert reasons == []
+    else:
+        assert reasons == [f"disk: {free_gib:.1f} GiB free < {floor} GiB"]
+    assert (tmp_path / "disk-hold.json").exists() == (floor == 40)
+
+
+def test_local_ci_still_obeys_memory_and_custom_disk_limits(tmp_path, gate, monkeypatch):
+    monkeypatch.setenv("STAGELOAD_GATE_DISK_GB", "12")
+    monkeypatch.setenv("STAGELOAD_GATE_HEAVY_DISK_GB", "40")
+    monkeypatch.setattr(queue, "disk_free", lambda home: 11 * GB)
+    cmd = ["/bin/bash", "/tmp/local-ci-stack-run.sh"]
+    config = GuardConfig(poll=0.05, start_timeout=0.4, wait_free=0)
+    started = []
+
+    def run(level):
+        io = GuardIO(level=lambda: level, swap_used=lambda: 0, processes=lambda: [], log=[].append)
+        return run_queued(cmd, config, io=io, home=tmp_path, trace=None, lane="light", mem_peak=3 * GB)
+
+    # Intercept dispatch so the test never needs an actual script in /tmp.
+    monkeypatch.setattr(queue, "_run", lambda argv, *args: started.append(argv) or 0)
+    assert run(60) == 4
+    monkeypatch.setattr(queue, "disk_free", lambda home: 12 * GB)
+    assert run(30) == 4
+    assert started == []
+    assert run(60) == 0
+    assert started == [cmd]
