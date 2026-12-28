@@ -2,6 +2,22 @@
 # Loaded into guard.py's namespace in order (see guard.py), so every name here is a name of stageload.guard and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import os
+import signal
+import subprocess
+import time
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .guard import EXIT_CANNOT_START, EXIT_NO_ROOM, GuardConfig, GuardIO, _stderr
+    from .guard_footprint import system_io
+    from .guard_room import _SLICE, _gb, _Signals, wait_for_room
+    from .guard_watch import _watch
+
+
 def group_members(pgid: int) -> list[int]:
     """The processes of a group that can still take a signal: every member but the zombies."""
     out = subprocess.run(

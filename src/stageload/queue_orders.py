@@ -2,6 +2,42 @@
 # Loaded into queue.py's own namespace in order (see queue.py), so every name here is a name of stageload.queue and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from .guard import GuardConfig, _group_alive, _signal_group
+
+if TYPE_CHECKING:
+    from .queue import (
+        _RUNS,
+        DEFAULT_LANE,
+        _alive,
+        _holds_lane,
+        _last_starts,
+        _live_tickets,
+        _utc,
+        _write_json,
+        fair_order,
+        owner_of,
+    )
+    from .queue_lanes import lane_slots
+    from .queue_peaks import _timestamp
+    from .queue_run import _record_of, _write_history, run_queued
+    from .queue_shares import _active_hold, _owner, lane_ahead
+
 
 QUEUED_KEEP = 2 * 86400  # a waiting run older than this is not sent again by `requeue`
 

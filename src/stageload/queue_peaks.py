@@ -2,6 +2,39 @@
 # Loaded into queue.py's own namespace in order (see queue.py), so every name here is a name of stageload.queue and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from . import order as order_rules
+from .guard import Growth, GuardConfig, _gb, over_gate, window_rise
+from .meter import machine_ram
+
+if TYPE_CHECKING:
+    from .queue import (
+        _RUNS,
+        _STALE_S,
+        _TRACE_TAIL,
+        BLOCKED_YIELD_S,
+        DEFAULT_LANE,
+        DEFAULT_PEAK,
+        GB,
+        HISTORY_FACTOR,
+        PEAK_PATTERNS,
+        RAM_LANE_PEAK,
+        RECENT_S,
+        _live_tickets,
+        owner_of,
+    )
+    from .queue_lanes import _gpu_tickets
+
 
 def trace_growth(path: Path, now: float | None = None) -> tuple[int, int] | None:
     """How much memory a running job added, by its trace: (since its start, over the last minute).

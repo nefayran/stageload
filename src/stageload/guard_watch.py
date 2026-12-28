@@ -2,6 +2,22 @@
 # Loaded into guard.py's namespace in order (see guard.py), so every name here is a name of stageload.guard and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import signal
+import subprocess
+from collections import deque
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .guard import EXIT_KILLED, GB, GPU_SWAP_CEILING, GPU_SWAP_LEVEL, Growth, GuardConfig, GuardIO
+    from .guard_footprint import _top_text
+    from .guard_room import _gb, _Signals, pause_gate, read_optional
+    from .guard_run import _exit_code, _pause_group, _signal_group, _signal_name, _stop_group, _wait
+
+
 def blame(jobs: Sequence[Growth]) -> tuple[float, Growth | None]:
     """Our job's share of the memory the running guarded jobs added, and the job that added more
     than ours did, if one did: that one explains the swap growth, ours does not.

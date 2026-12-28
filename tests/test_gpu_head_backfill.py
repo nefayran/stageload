@@ -12,7 +12,6 @@ import fcntl
 import json
 import os
 import sys
-import time
 from datetime import datetime, timezone
 
 import pytest

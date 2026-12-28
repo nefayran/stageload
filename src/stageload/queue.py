@@ -14,54 +14,24 @@ memory level go to a trace, and one line per finished run goes to ``history.json
 
 from __future__ import annotations
 
-import fcntl
-import fnmatch
 import json
 import os
 import re
 import signal
-import subprocess
 import sys
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Sequence
-from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import IO, Any
+from typing import TYPE_CHECKING, Any
 
 from . import order as order_rules
-from . import slots
-from .guard import (
-    EXIT_CANNOT_START,
-    EXIT_KILLED,
-    EXIT_NO_ROOM,
-    GPU_KILL_LEVEL,
-    Growth,
-    GuardConfig,
-    GuardIO,
-    Process,
-    _gb,
-    _group_alive,
-    _nap,
-    _no_room_reasons,
-    _signal_group,
-    _signal_name,
-    _Signals,
-    _stop_group,
-    _watch,
-    gate_text,
-    list_processes,
-    outside_footprint,
-    over_gate,
-    read_optional,
-    start_gate,
-    system_io,
-    top_resident,
-    window_rise,
-)
-from .meter import MemoryMeter, Readers, machine_ram, process_footprint
+
+# The loader below supplies these names at runtime.
+if TYPE_CHECKING:
+    from .queue_orders import NEAR_FAR, near_head, parked_ended, run_spec
+    from .queue_shares import SHARE_GUESS_S, _home_of, _owner, _share_use, _turns, load_shares, share_group
 
 DEFAULT_LANE = "ram"
 FAR_POLL_S = 30.0
@@ -422,9 +392,7 @@ def _with_floors(
     return out
 
 
-# The rest of the queue lives in the part files beside this one (card 10756: split by what the code serves, audit H2 of
-# 24.11). They run in this module's namespace, in the order of the old file, so a name patched on this module is seen by all of
-# them. A test holds the list equal to the queue_*.py files.
+# Load the parts in order into one namespace so patches on stageload.queue reach every part (card 10756).
 PARTS = ("queue_shares", "queue_lanes", "queue_peaks", "queue_run", "queue_orders")
 for _part in PARTS:
     _path = Path(__file__).resolve().parent / f"{_part}.py"

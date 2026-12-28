@@ -43,9 +43,11 @@ def _no_lane_hold(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_heavy_disk_floor(monkeypatch):
-    """The 40 GiB floor of heavy starts reads the real disk of the machine the tests run on; the
-    tests of the floor set it."""
+def _isolate_disk_floors(monkeypatch):
+    """Test jobs use tiny files, often on a tmpfs smaller than the 8 GiB emergency floor.
+    Subprocesses inherit these settings. Disk gate tests supply their own readings and thresholds.
+    """
+    monkeypatch.setenv("STAGELOAD_GATE_DISK_GB", "0")
     monkeypatch.setenv("STAGELOAD_GATE_HEAVY_DISK_GB", "0")
 
 

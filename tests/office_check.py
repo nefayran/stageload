@@ -19,9 +19,9 @@ LIMIT_S = 120
 # the first word of a command that reaches something live: a model, the phone, another machine, a deploy, a post,
 # the board, the queue, sound out loud
 LIVE = {
-    "claude", "agy", "copilot-run", "codex", "gemini", "adb", "ssh", "scp", "sftp", "rsync", "modal", "gcloud", "gsutil",
-    "win-h3", "card-move", "card-picture", "core-task", "core-deploy", "aw-deploy", "studio-deploy", "launchctl",
-    "systemctl", "osascript", "open", "afplay", "ffplay", "say", "qlmanage",
+    "claude", "agy", "copilot-run", "codex", "gemini", "adb", "ssh", "scp", "sftp", "rsync", "modal", "gcloud",
+    "gsutil", "win-h3", "card-move", "card-picture", "core-task", "core-deploy", "aw-deploy", "studio-deploy",
+    "launchctl", "systemctl", "osascript", "open", "afplay", "ffplay", "say", "qlmanage",
 }
 
 
@@ -49,7 +49,7 @@ def allow(*names):
 def install():
     """Under the guard, subprocess refuses a live tool; stdin of the process is /dev/null."""
     os.environ[VAR] = "1"
-    sys.modules["office_check"] = sys.modules[__name__]   # a test's `import office_check` is this module, not a second copy
+    sys.modules["office_check"] = sys.modules[__name__]  # Share this module with tests that import office_check.
     fd = os.open(os.devnull, os.O_RDONLY)
     os.dup2(fd, 0)
     real = subprocess.Popen.__init__

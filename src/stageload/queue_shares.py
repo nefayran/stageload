@@ -2,6 +2,41 @@
 # Loaded into queue.py's own namespace in order (see queue.py), so every name here is a name of stageload.queue and
 # tests may patch it there. Do not import this file.
 
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import re
+import time
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from . import order as order_rules
+from .guard import EXIT_KILLED, EXIT_NO_ROOM, Process, list_processes
+from .meter import process_footprint
+
+if TYPE_CHECKING:
+    from .queue import (
+        _RUNS,
+        _WRAPPER,
+        HOLD_S,
+        QUICK_FAIL_HOLD_S,
+        QUICK_FAIL_S,
+        _history_tail,
+        _holds_lane,
+        _last_starts,
+        _live_tickets,
+        _write_json,
+        _yields_turn,
+        default_home,
+        fair_order,
+        owner_of,
+    )
+    from .queue_lanes import _tiny, gpu_place, lent_place
+
 
 # --- owner shares ---
 # ~/.stageload/shares (STAGELOAD_SHARES overrides it): group:glob|glob=share on the owner name;
